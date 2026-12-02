@@ -9,10 +9,12 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.storage.StorageManager
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
+import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
@@ -24,10 +26,27 @@ class MainActivity : Activity() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
+    private fun openApp(pkg: String) {
+        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")))
+    }
+
+    private fun cleanAll(heaviest: String?) {
+        try {
+            startActivityForResult(Intent(StorageManager.ACTION_CLEAR_APP_CACHE), 1)
+        } catch (e: Exception) {
+            try {
+                startActivity(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS))
+            } catch (e2: Exception) {
+                if (heaviest != null) openApp(heaviest)
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         title = "BF App"
         actionBar?.setBackgroundDrawable(ColorDrawable(Color.parseColor("#1565C0")))
+        try { cacheDir.deleteRecursively() } catch (e: Exception) { }
 
         val pm = packageManager
         val apps = pm.getInstalledApplications(0)
@@ -42,6 +61,24 @@ class MainActivity : Activity() {
         list.divider = null
         list.setPadding(dp(12), dp(12), dp(12), dp(4))
         list.clipToPadding = false
+
+        val clean = Button(this)
+        clean.text = "Nettoyer tout (1 appui)"
+        clean.isAllCaps = false
+        clean.textSize = 17f
+        clean.setTextColor(Color.WHITE)
+        val cbg = GradientDrawable()
+        cbg.setColor(Color.parseColor("#1565C0"))
+        cbg.cornerRadius = dp(14).toFloat()
+        clean.background = cbg
+        clean.setOnClickListener {
+            cleanAll(apps.firstOrNull { it.pkg != packageName }?.pkg)
+        }
+        val head = LinearLayout(this)
+        head.setPadding(0, 0, 0, dp(12))
+        head.addView(clean, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)))
+        list.addHeaderView(head, null, false)
+
         list.adapter = object : BaseAdapter() {
             override fun getCount() = apps.size
             override fun getItem(position: Int) = apps[position]
@@ -92,7 +129,8 @@ class MainActivity : Activity() {
             }
         }
         list.setOnItemClickListener { _, _, i, _ ->
-            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${apps[i].pkg}")))
+            val index = i - list.headerViewsCount
+            if (index in apps.indices) openApp(apps[index].pkg)
         }
         setContentView(list)
     }
