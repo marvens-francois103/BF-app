@@ -18,11 +18,14 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
+import android.widget.Toast
 import java.io.File
 
 class MainActivity : Activity() {
 
     data class AppItem(val name: String, val pkg: String, val size: Long)
+
+    private var heaviest: String? = null
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -30,14 +33,34 @@ class MainActivity : Activity() {
         startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")))
     }
 
-    private fun cleanAll(heaviest: String?) {
+    private fun openStorage() {
+        Toast.makeText(this, "Ouvre Stockage, puis Nettoyer ou Données en cache", Toast.LENGTH_LONG).show()
+        try {
+            startActivity(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS))
+        } catch (e: Exception) {
+            try {
+                startActivity(Intent(Settings.ACTION_MEMORY_CARD_SETTINGS))
+            } catch (e2: Exception) {
+                heaviest?.let { openApp(it) }
+            }
+        }
+    }
+
+    private fun cleanAll() {
         try {
             startActivityForResult(Intent(StorageManager.ACTION_CLEAR_APP_CACHE), 1)
         } catch (e: Exception) {
-            try {
-                startActivity(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS))
-            } catch (e2: Exception) {
-                if (heaviest != null) openApp(heaviest)
+            openStorage()
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 1) {
+            if (resultCode == RESULT_OK) {
+                Toast.makeText(this, "Nettoyage terminé", Toast.LENGTH_LONG).show()
+            } else {
+                openStorage()
             }
         }
     }
@@ -53,6 +76,7 @@ class MainActivity : Activity() {
             .filter { it.flags and ApplicationInfo.FLAG_SYSTEM == 0 }
             .map { AppItem(pm.getApplicationLabel(it).toString(), it.packageName, File(it.sourceDir).length()) }
             .sortedByDescending { it.size }
+        heaviest = apps.firstOrNull { it.pkg != packageName }?.pkg
         val max = (apps.firstOrNull()?.size ?: 1L).coerceAtLeast(1L)
         val ctx = this
 
@@ -71,9 +95,7 @@ class MainActivity : Activity() {
         cbg.setColor(Color.parseColor("#1565C0"))
         cbg.cornerRadius = dp(14).toFloat()
         clean.background = cbg
-        clean.setOnClickListener {
-            cleanAll(apps.firstOrNull { it.pkg != packageName }?.pkg)
-        }
+        clean.setOnClickListener { cleanAll() }
         val head = LinearLayout(this)
         head.setPadding(0, 0, 0, dp(12))
         head.addView(clean, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)))
